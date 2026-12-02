@@ -1,5 +1,9 @@
 # History: incidents and decisions (newest first, one or two lines each)
 
+- 2026-12-01 Added windows\restart-recorder.bat/.ps1: a restart that is quick, changes nothing and
+  can run unattended (a scratchpad copy of it vanished between sessions). Stop reasons can now be
+  passed in the stop-request file.
+
 - 2026-12-01 4 clips in 8 days lost to "no video received" (Ring call closed early, Ring API
   timeout, ffmpeg "Could not write header"); each also wasted 30 s waiting for a file. recorder.js
   now retries the live view (3 tries) and notices a missing file within ~2 s.

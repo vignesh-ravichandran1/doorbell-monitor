@@ -69,7 +69,7 @@ Windows 7/8 or 32-bit Windows can't run it. `prepare.bat` will tell you so. In t
    - **"Is this the one that will record 24/7?"** Answer **y**. This sets the laptop to never sleep on mains power and keep running with the lid closed, and makes the recorder start at **every boot, without anyone signing in**. Click **Yes** when Windows asks for permission.
 5. **It's running now, in the background (no window).** It starts again at every boot, including Windows Update restarts and power cuts, and restarts within 10 seconds if it ever stops.
    - **Watch it:** double-click `windows\watch-log.bat`. Closing that window doesn't stop the recorder.
-   - **Stop it:** `windows\stop-recorder.bat`. **Start or restart it:** `windows\start-at-boot.bat` (also sets up start at boot if it isn't already).
+   - **Stop it:** `windows\stop-recorder.bat`. **Restart it** (e.g. after updating the app files by hand): `windows\restart-recorder.bat`. **Start it again, or set up start at boot:** `windows\start-at-boot.bat`.
    - **Logs** are in the `logs` folder, one file per day. Each start notes when the laptop booted and how the previous run ended, so any gap in recording is explained.
 6. **Always-on Windows settings:** double-click `windows\always-on.bat` and click **Yes**. It sets the laptop to never sleep on mains power (lid closed included), keeps the USB disk and network adapter powered, marks your home network as Private, and opens the clips page to your home Wi-Fi and Tailscale devices only.
 7. **Windows Update:** Settings → Update & Security → Windows Update → **Change active hours**, and set them to when you're usually home. Updates restart outside those hours, and the recorder starts again by itself after the restart.

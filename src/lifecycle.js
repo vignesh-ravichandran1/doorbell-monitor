@@ -124,11 +124,19 @@ export function trackLifecycle(logsDir, log, { status } = {}) {
     write({ ...state, lastAlive: new Date().toISOString(), stoppedAt: new Date().toISOString(), stopReason: reason })
     flushLog().then(() => process.exit(code))
   }
-  // windows\stop-recorder.bat drops this file; exit code 3 tells start-doorbell.bat not to restart.
+  // windows\stop-recorder.bat (or restart-recorder.ps1) drops this file; exit code 3 tells
+  // start-doorbell.bat not to restart. Text other than "stop" in it is the reason for the log.
   const stopFile = path.join(logsDir, 'stop-request')
   fs.rmSync(stopFile, { force: true })
   setInterval(() => {
-    fs.rm(stopFile, (err) => { if (!err) stop('asked to stop (stop-recorder.bat)', 3) })
+    fs.readFile(stopFile, 'utf8', (readErr, text) => {
+      if (readErr) return
+      fs.rm(stopFile, (err) => {
+        if (err) return
+        const reason = text.trim()
+        stop(reason && reason !== 'stop' ? reason : 'asked to stop (stop-recorder.bat)', 3)
+      })
+    })
   }, 2000).unref()
 
   process.on('SIGINT', () => stop('Ctrl+C'))

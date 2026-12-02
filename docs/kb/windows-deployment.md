@@ -5,7 +5,11 @@
   restarts on failure. Re-running start-at-boot.bat restarts the recorder.
 - `start-doorbell.bat`: sets DOORBELL_SUPERVISED=1, loop: update-guard → main.js; exit 3 ends the
   loop, anything else restarts after 10 s.
-- Stop cleanly: `windows\stop-recorder.bat` (drops `logs/stop-request`; recorder exits 3).
+- Stop cleanly: `windows\stop-recorder.bat` (drops `logs/stop-request`; recorder exits 3; any
+  text other than "stop" in that file becomes the logged stop reason).
+- Restart: `windows\restart-recorder.bat` (asks for admin) → `restart-recorder.ps1`: clean stop,
+  `Start-ScheduledTask`, waits until `logs/state.json` shows a new start. No settings changed, no
+  `pause`. `start-at-boot.bat` also restarts but re-registers the task and waits for a key.
 - Watch the log: `windows\watch-log.bat`. Nobody sees the SYSTEM console, so anything worth
   knowing must go to `logs/` (console.log is mirrored there once `startFileLog` ran).
 - `windows/always-on.bat` (admin, one-time): on AC no sleep/hibernate/disk spin-down, lid close
@@ -22,7 +26,9 @@
   `Start-Process powershell -Verb RunAs -ArgumentList '-File',...` (owner approves UAC).
   SYSTEM has: TEMP=C:\WINDOWS\TEMP, npm cache in systemprofile, node + git on PATH, no ffmpeg on
   PATH (the app uses the bundled one).
-- Code changes on disk only take effect at the next restart. **Restart** (≈15 s gap): an elevated
-  .ps1 (launched with RunAs as above) that writes `logs\stop-request`, waits until
-  `(Get-ScheduledTask 'Doorbell recorder').State` is no longer Running (clean exit 3), then
-  `Start-ScheduledTask 'Doorbell recorder'`. Check the log for "recorder started" + "waiting for rings".
+- Code changes on disk only take effect at the next restart. **Restart** (≈5–20 s gap), output
+  captured because the elevated window is invisible:
+  `$c = "& 'E:\Github\doorbell-monitor-master\windows\restart-recorder.ps1' *> '<scratchpad>\restart-out.txt'"`;
+  `Start-Process powershell -Verb RunAs -Wait -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-Command',$c`
+  (owner approves UAC), then read restart-out.txt ("[OK] Recorder restarted (pid N)") and the log.
+  The scratchpad is wiped between sessions: never rely on scripts left there.
