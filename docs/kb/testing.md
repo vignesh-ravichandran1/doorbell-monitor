@@ -2,7 +2,7 @@
 
 - `npm test` → `scripts/test.mjs` → `node --test --test-reporter=tap` over `test/*.test.js`,
   then a short "FAILED: name -- error" summary on stderr (the phone shows the last lines).
-- ~45 s, ~40 tests. Slow ones: recorder (fake doorbell with real ffmpeg), thumbnail (real clip),
+- ~60 s, ~56 tests. Slow ones: recorder (fake doorbell with real ffmpeg, incl. retry cases), thumbnail (real clip),
   updater (throwaway git repos in the OS temp folder).
 - Tests must not depend on this computer: test.mjs sets `DOORBELL_IGNORE_ENV_FILE=1` and removes
   every `config.ENV_KEYS` variable from the environment. A test fails if src/ reads a setting

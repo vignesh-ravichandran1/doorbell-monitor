@@ -6,7 +6,7 @@ Node 22, ESM, plain JS, 3 deps (ring-client-api, rxjs, @simplewebauthn/server). 
 
 ## Rules
 - Never read or change `.env`, `.ring-token`, `data/passkeys.json`, `recordings/`.
-- `npm test` must end with `# fail 0` before any commit that touches code. It takes ~45 s: run it in the background.
+- `npm test` must end with `# fail 0` before any commit that touches code. It takes ~60 s: run it in the background.
 - Commit only when asked or when the task says so; push fast-forward to `origin master`, never force.
   Subject = the user-visible effect in plain English; body says why; end with the Co-Authored-By line.
 - Style: no semicolons, 2 spaces, single quotes, comments explain *why*, user-facing text is

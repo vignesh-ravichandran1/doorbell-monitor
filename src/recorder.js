@@ -14,10 +14,16 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 /** Wait until ffmpeg has finished writing the MP4 (size stable and the index present). */
 export async function waitForFinishedMp4(file, timeoutMs = 30_000) {
   let lastSize = -1
+  let empty = 0
   for (const end = Date.now() + timeoutMs; Date.now() < end;) {
     await sleep(1000)
     const size = (await fs.promises.stat(file).catch(() => null))?.size
-    if (size === undefined) continue
+    // Still no file (or an empty one) 2 s after the call ended: no video is coming, so don't
+    // spend the whole timeout on it (a retry has a better chance of catching the visitor).
+    if (!size) {
+      if (++empty >= 2) return
+      continue
+    }
     if (size === lastSize && size > 0) {
       const fd = await fs.promises.open(file, 'r')
       const { buffer } = await fd.read(Buffer.alloc(Math.min(size, 4 * 1024 * 1024)), 0, Math.min(size, 4 * 1024 * 1024), 0)
@@ -28,10 +34,37 @@ export async function waitForFinishedMp4(file, timeoutMs = 30_000) {
   }
 }
 
+const ATTEMPTS = 3
+const RETRY_PAUSE_MS = 2000
+
 export async function record(camera, session, { ffmpeg, recordingsDir, maxClipSeconds, log = console.log }) {
-  const started = new Date()
+  const started = new Date() // names the clip: the time of the event, even after a retry
   let clip = clipPath(recordingsDir, started, session.event, camera.id)
   fs.mkdirSync(path.dirname(clip), { recursive: true })
+  // Ring's live view sometimes never delivers video (connection closes, Ring unreachable, ffmpeg
+  // can't start): ask for a new one while the visit is still on, instead of losing the clip.
+  for (let attempt = 1; ; attempt++) {
+    let failure
+    try {
+      if (await streamOnce(camera, session, clip, maxClipSeconds)) break
+      failure = 'no video received from the doorbell'
+    } catch (e) {
+      failure = `live view failed: ${e.message.split('\n')[0]}`
+    }
+    fs.rmSync(clip, { force: true })
+    // No retry once the clip's time is up: the visitor has most likely gone.
+    const timeUp = session.startedAt !== null && Date.now() >= session.deadline
+    if (attempt >= ATTEMPTS || timeUp) {
+      throw new Error(attempt > 1 ? `${failure} (tried ${attempt} times)` : failure)
+    }
+    log(`${failure} at ${camera.name ?? camera.id}; trying again (attempt ${attempt + 1} of ${ATTEMPTS})`)
+    await sleep(RETRY_PAUSE_MS)
+  }
+  return finish(camera, clip, started, session, { ffmpeg, recordingsDir, log })
+}
+
+/** One live view into `clip`. True if it produced a usable video. */
+async function streamOnce(camera, session, clip, maxClipSeconds) {
   // -t is only a safety net; the session decides when to stop.
   // Fragmented MP4 (index up front, self-contained fragments): ring-client-api stops ffmpeg
   // with kill(), which on Windows terminates it at once, so a normal MP4 never gets its index
@@ -46,23 +79,23 @@ export async function record(camera, session, { ffmpeg, recordingsDir, maxClipSe
   // Count the clip's length from when video actually starts arriving, not from when it was
   // requested: ffmpeg can take a second or two to start (more on Windows), and that time
   // would otherwise come off every clip.
-  for (const end = Date.now() + 15_000; Date.now() < end;) {
+  let ended = false
+  firstValueFrom(call.onCallEnded).then(() => { ended = true })
+  for (const end = Date.now() + 15_000; !ended && Date.now() < end;) {
     if ((await fs.promises.stat(clip).catch(() => null))?.size > 0) break
     await sleep(100)
   }
   session.start()
-  let ended = false
-  firstValueFrom(call.onCallEnded).then(() => { ended = true })
   // On Windows the kill loses the unfinished last fragment, so record a moment longer.
   const extraMs = process.platform === 'win32' ? 1000 : 0
   while (!ended && Date.now() < session.deadline + extraMs) await sleep(250)
   call.stop()
   await waitForFinishedMp4(clip)
+  return fs.existsSync(clip) && fs.statSync(clip).size >= 10_000
+}
 
-  if (!fs.existsSync(clip) || fs.statSync(clip).size < 10_000) {
-    fs.rmSync(clip, { force: true })
-    throw new Error('no video received from the doorbell')
-  }
+/** Name, index, thumbnail and log a recorded clip. */
+async function finish(camera, clip, started, session, { ffmpeg, recordingsDir, log }) {
   // A ring during a motion clip makes it a ring clip, so the Rings filter finds it.
   const finalClip = clipPath(recordingsDir, started, session.event, camera.id)
   if (finalClip !== clip) {

@@ -10,6 +10,9 @@
    (`recording` Map: camera id → session).
 3. `recorder.record()` streams live view → ffmpeg → `<recordings>/YYYY-MM-DD/HHMMSS_<event>_<camera>.mp4`.
    On Windows ffmpeg is killed outright, so fragments are cut every ≤0.5 s and recording runs 1 s longer.
+   No video (call ends empty, Ring unreachable, ffmpeg can't start) → up to 3 live views, 2 s apart,
+   while the clip's time isn't up; clip keeps the event's time in its name. Only the final
+   failure reaches main.js/health ("… (tried N times)").
 4. `thumbnail.makeThumbnail()` picks the most telling frame → `.jpg` next to the mp4.
 5. `housekeeping()` → `storage.prune()` (KEEP_DAYS, MAX_STORAGE_GB, MIN_FREE_GB, PROTECT_RINGS: rings go only after
    all motion clips and skip KEEP_DAYS, but at most half the cap; disk-low still deletes, motion first); also hourly.

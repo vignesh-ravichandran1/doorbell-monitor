@@ -1,5 +1,9 @@
 # History: incidents and decisions (newest first, one or two lines each)
 
+- 2026-12-01 4 clips in 8 days lost to "no video received" (Ring call closed early, Ring API
+  timeout, ffmpeg "Could not write header"); each also wasted 30 s waiting for a file. recorder.js
+  now retries the live view (3 tries) and notices a missing file within ~2 s.
+
 - 2026-11-12 Restart after an update was logged as "ended without a clean stop"; onRestart now
   stops via `lifecycle.stop()` with a reason (03386b9).
 - 2026-11-12 Every phone update was undone ("failed its checks"): the recorder's process.env held

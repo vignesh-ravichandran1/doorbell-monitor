@@ -61,3 +61,57 @@ test('a ring during a motion clip extends it and makes it a ring clip', { timeou
   const head = fs.readFileSync(clip).subarray(0, 64 * 1024)
   assert.ok(head.includes('moov') && !fs.readFileSync(clip).includes('moof'), 'regular MP4 with its index at the front')
 })
+
+// A camera whose live view fails in the given ways first ('refused': Ring unreachable,
+// 'empty': the call ends with no video, 'silent': connects but never sends video), then works.
+function flakyCamera(failures) {
+  const working = fakeCamera()
+  const calls = []
+  return {
+    id: 'fake',
+    calls,
+    async streamVideo(opts) {
+      const how = failures[calls.length] ?? 'works'
+      calls.push(how)
+      if (how === 'refused') throw new Error('fetch failed')
+      if (how === 'works') return working.streamVideo(opts)
+      const onCallEnded = new ReplaySubject(1)
+      if (how === 'empty') setTimeout(() => onCallEnded.next(), 200)
+      return { onCallEnded, stop: () => onCallEnded.next() }
+    },
+  }
+}
+
+test('no video from the doorbell: asks for a new live view and saves the clip', { timeout: 60_000 }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'doorbell-rec-'))
+  const camera = flakyCamera(['refused', 'empty'])
+  const session = new ClipSession('motion', { dingSeconds: 6, motionSeconds: 3, maxSeconds: 8 })
+  const lines = []
+  const { clip } = await record(camera, session, { ffmpeg, recordingsDir: dir, maxClipSeconds: 8, log: (m) => lines.push(m) })
+  assert.deepEqual(camera.calls, ['refused', 'empty', 'works'])
+  assert.ok(duration(clip) > 2.5, 'the retry recorded a full clip')
+  assert.match(lines.join('\n'), /live view failed: fetch failed .*attempt 2 of 3/)
+  assert.match(lines.join('\n'), /no video received .*attempt 3 of 3/)
+})
+
+test('no video three times: gives up quickly and leaves no file behind', { timeout: 60_000 }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'doorbell-rec-'))
+  const camera = flakyCamera(['empty', 'empty', 'empty'])
+  const session = new ClipSession('motion', { dingSeconds: 6, motionSeconds: 3, maxSeconds: 8 })
+  const t0 = Date.now()
+  await assert.rejects(record(camera, session, { ffmpeg, recordingsDir: dir, maxClipSeconds: 8, log: () => {} }),
+    /no video received from the doorbell \(tried 3 times\)/)
+  assert.equal(camera.calls.length, 3)
+  assert.ok(Date.now() - t0 < 20_000, `took ${Date.now() - t0} ms: no 30 s waits for a file that never came`)
+  const files = fs.readdirSync(dir, { recursive: true }).filter((f) => f.endsWith('.mp4'))
+  assert.deepEqual(files, [])
+})
+
+test('no retry once the clip time is up (the visitor has gone)', { timeout: 60_000 }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'doorbell-rec-'))
+  const camera = flakyCamera(['silent'])
+  const session = new ClipSession('motion', { dingSeconds: 2, motionSeconds: 2, maxSeconds: 2 })
+  await assert.rejects(record(camera, session, { ffmpeg, recordingsDir: dir, maxClipSeconds: 2, log: () => {} }),
+    /^Error: no video received from the doorbell$/)
+  assert.deepEqual(camera.calls, ['silent'])
+})

@@ -24,7 +24,7 @@ The folder belongs to the user, the recorder runs as SYSTEM → git needs
 npm runs via `npm.cmd` with `shell: true`, fixed args only.
 
 ## Timing (laptop)
-check ≈ few s; apply ≈ 50 s (install ~5 s, tests ~45 s); restart ≈ 20 s; healthy +60 s.
+check ≈ few s; apply ≈ 70 s (install ~5 s, tests ~60 s); restart ≈ 20 s; healthy +60 s.
 The HTTP request stays open during apply; tailscale serve does not time it out.
 
 ## Debugging a failed update
